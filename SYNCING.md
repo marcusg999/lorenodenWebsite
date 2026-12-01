@@ -25,19 +25,46 @@ move — `--force` — overwrites Loren's history. This avoids that.
 ```bash
 git clone https://github.com/marcusg999/lorenodenWebsite.git
 cd lorenodenWebsite
+git status                            # confirm you are on main
 git remote add loren https://github.com/lorenodenmusic-create/lorenodensite.git
 git fetch loren
 
 git merge -s ours --allow-unrelated-histories loren/main \
   -m "Adopt the deployment repo's history; files come from the source repo"
 
-git diff --stat origin/main HEAD      # expect no output: your files, unchanged
+git diff --stat loren/main HEAD       # READ THIS — see below
 git push loren main
 ```
+
+Only the last line writes anything. `remote add` records a URL, `fetch`
+downloads, and `merge` commits in this clone and leaves the files here
+untouched — until the push, `git reset --hard origin/main` backs the whole
+thing out.
 
 `-s ours` records Loren's `main` as a parent of the merge while keeping
 *this* repo's files. His history survives, and the push is an ordinary
 fast-forward — no force, nothing discarded.
+
+### Read that diff before pushing
+
+The push does not merely add this repo's code to his: it makes his files
+**match this repo exactly**. Anything that exists only on his side is
+removed from the tree — recoverable from history, but gone from what Netlify
+builds.
+
+`git diff --stat loren/main HEAD` is that list. Lines ending in **`-` alone**
+are the files that will disappear:
+
+```
+ some-file-only-he-has.txt | 1 -      <- would be deleted
+ SYNCING.md                | 1 +      <- added
+ server/app.js             | 2 +-     <- replaced with this repo's version
+```
+
+If nothing in the `-` column matters, push. If something does, use a plain
+`git merge loren/main` instead (dropping `-s ours`) and resolve the
+conflicts: that keeps both sides' files, at the cost of having to make those
+decisions by hand.
 
 **Run this once.** After it, the histories are joined and syncing is a normal
 merge. Doing it a second time would throw away whatever the deployment repo
