@@ -328,6 +328,12 @@ Without a running portal you can also edit `data/content.json` by hand.
 
 ### Hosting the static site on Netlify
 
+> **The live site is built from a second repository.** Netlify builds
+> `lorenodenmusic-create/lorenodensite`, so a merge here changes nothing on
+> the live site until it is synced across. **[SYNCING.md](SYNCING.md)** has
+> the commands, and why `--force` is the one thing never to use on it.
+
+
 `netlify.toml` at the repo root is ready to use: build `npm run build`, publish `dist`.
 Netlify serves from the domain root, so it runs **without** the `--base` prefix the GitHub
 Pages workflow needs. Point Netlify at the repo and it reads the file itself.

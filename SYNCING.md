@@ -1,0 +1,131 @@
+# Syncing this repo to Loren's deployment
+
+The site lives in two GitHub repositories, and they do different jobs.
+
+| | |
+|---|---|
+| **Source** | `marcusg999/lorenodenWebsite` — where the code is written |
+| **Deployment** | `lorenodenmusic-create/lorenodensite` — what Netlify builds |
+
+Netlify builds **only** the deployment repo. A merge into the source repo
+changes nothing on the live site until it is synced across. That is the one
+thing to remember; everything below is how to do it.
+
+Live site: <https://lorenodenwebsite.netlify.app>
+Netlify project: <https://app.netlify.com/projects/lorenodenwebsite>
+
+---
+
+## One-time: join the two histories
+
+The deployment repo was created as a copy, not a fork, so the two have
+**unrelated histories**. An ordinary push is rejected, and the obvious next
+move — `--force` — overwrites Loren's history. This avoids that.
+
+```bash
+git clone https://github.com/marcusg999/lorenodenWebsite.git
+cd lorenodenWebsite
+git remote add loren https://github.com/lorenodenmusic-create/lorenodensite.git
+git fetch loren
+
+git merge -s ours --allow-unrelated-histories loren/main \
+  -m "Adopt the deployment repo's history; files come from the source repo"
+
+git diff --stat origin/main HEAD      # expect no output: your files, unchanged
+git push loren main
+```
+
+`-s ours` records Loren's `main` as a parent of the merge while keeping
+*this* repo's files. His history survives, and the push is an ordinary
+fast-forward — no force, nothing discarded.
+
+**Run this once.** After it, the histories are joined and syncing is a normal
+merge. Doing it a second time would throw away whatever the deployment repo
+has gained since, which after the portal is working means Loren's edits.
+
+## Every time after that
+
+```bash
+git fetch loren
+git merge loren/main          # brings Loren's content edits in
+git push loren main           # sends the code out
+```
+
+No flags. The merge direction matters: pull his edits in before pushing, or
+the push is rejected.
+
+---
+
+## What lives where
+
+Once the portal is running, the two repos stop being copies of each other.
+Saving in the portal commits to the **deployment** repo — that is how an edit
+reaches the live site.
+
+| | Changes in | Travels |
+|---|---|---|
+| Code, templates, styles | the source repo | source → deployment, by the merge above |
+| `data/content.json` | the deployment repo, written by the portal | deployment → source, by `git merge loren/main` |
+| Uploaded images | Supabase Storage, not git | neither — they are served from Supabase |
+| Environment variables | Loren's Netlify project | neither — they are not in git at all |
+
+So **never force-push the deployment repo.** It holds content that exists
+nowhere else, and a force-push is the one operation that loses it.
+
+If a sync ever conflicts on `data/content.json`, Loren's side is the newer
+one — he edited it through the portal:
+
+```bash
+git checkout --theirs data/content.json && git add data/content.json
+```
+
+---
+
+## The portal's settings live on Netlify, not in git
+
+Syncing code does not configure the portal. These go in Loren's Netlify
+project under **Project configuration → Environment variables**, and
+**each one's scope must include Functions** — a variable scoped to Builds
+only is invisible to the portal, which looks exactly like not setting it.
+
+```
+DB_DRIVER=postgres
+DATABASE_URL=postgresql://postgres.<ref>:<password>@<host>:6543/postgres
+STORAGE=supabase
+SUPABASE_URL=https://<ref>.supabase.co
+SUPABASE_SERVICE_KEY=<secret key>
+SUPABASE_BUCKET=uploads
+SESSION_SECRET=<openssl rand -hex 32>
+NODE_ENV=production
+APP_URL=https://lorenodenwebsite.netlify.app
+```
+
+Optional, and described in the README: `SMTP_*` for password reset, and
+`GITHUB_TOKEN` / `GITHUB_REPO` for edits that publish themselves.
+
+**`GITHUB_REPO` must be the deployment repo**, not this one:
+
+```
+GITHUB_REPO=lorenodenmusic-create/lorenodensite
+```
+
+Point it at the source repo and Loren's saves would commit here, where
+Netlify never looks, and the live site would never change.
+
+---
+
+## Gotchas, in the order they tend to happen
+
+| Symptom | Cause |
+|---|---|
+| A merge here changes nothing on the live site | Normal. It is not synced yet — run the sync above. |
+| `! [rejected] ... non-fast-forward` pushing to `loren` | Either the one-time merge has not been done, or his repo has commits you have not merged. Never reach for `--force`; `git fetch loren && git merge loren/main` first. |
+| `/admin/login` returns 401, and so does the home page | Not the portal: Netlify's own site protection, under *Project configuration → Access & security → Visitor access*. |
+| `/admin/login` lists missing variables | Set them, and check each scope includes **Functions**. |
+| `/admin/login` says it cannot reach the database | `DATABASE_URL`. The transaction pooler on port 6543, with the `postgres.<project-ref>` username — the pooler reads the project from it. |
+| A login page appears, but no password works | No account in the database yet. See the README's step 6. |
+| Loren's edits save but the site never updates | `GITHUB_TOKEN` / `GITHUB_REPO` missing, or `GITHUB_REPO` pointing at the source repo. |
+| The portal worked, then stopped for no reason | A free Supabase project pauses after about a week without activity, and only the portal touches it. Restore it in the Supabase dashboard. The public pages are unaffected. |
+
+The public site is static and needs none of the above, so it keeps working
+while the portal is being sorted out.
