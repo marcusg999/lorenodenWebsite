@@ -37,9 +37,32 @@ const REQUIRED = [
   ['SESSION_SECRET', v => Boolean(v), 'openssl rand -hex 32'],
 ];
 
-const problems = REQUIRED
+/* Not blockers: the portal runs without these, which is exactly why they go
+   unnoticed. Nothing here may stop it starting — a warning that takes the
+   site down is a bug, not a warning. */
+const RECOMMENDED = [
+  ['NODE_ENV', v => v === 'production',
+    "should be 'production'. Without it the session cookie is not marked Secure " +
+    'and HSTS is off, so a sign-in can travel over plain HTTP.'],
+  ['APP_URL', v => /^https:\/\/[^\s]+$/.test(v || ''),
+    "this site's own address, e.g. https://example.netlify.app. Password-reset " +
+    "links are built from it rather than the request's Host header, so a missing " +
+    'value sends the owner somewhere that does not exist.'],
+];
+
+const check = list => list
   .filter(([name, ok]) => !ok(process.env[name], process.env))
   .map(([name, , help]) => `  ${name}  —  ${help}`);
+
+const problems = check(REQUIRED);
+const warnings = check(RECOMMENDED);
+
+const ALSO = warnings.length ? [
+  '',
+  'Not blocking, but worth setting:',
+  '',
+  warnings.join('\n'),
+] : [];
 
 const EXPLAIN = [
   'The portal is not configured.',
@@ -49,10 +72,18 @@ const EXPLAIN = [
   'Set these in Netlify under Project configuration → Environment variables,',
   'and make sure each one\'s scope includes Functions: a variable scoped to',
   'Builds only is invisible here, which looks exactly like not setting it.',
+  ...ALSO,
   '',
   'The public pages are unaffected — they are static and need none of this.',
   '',
 ].join('\n');
+
+/* Once the required ones are set the page above is never served again, so a
+   recommendation would go unseen. Say it in the log instead, where the
+   function's output is read. */
+if (warnings.length) {
+  console.warn('[portal] configuration worth fixing:\n' + warnings.join('\n'));
+}
 
 /* Netlify rewrites (status 200) usually hand the function the original path,
    but a direct call to the function URL does not. Strip the prefix either

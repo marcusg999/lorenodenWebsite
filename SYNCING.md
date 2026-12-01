@@ -148,7 +148,9 @@ Netlify never looks, and the live site would never change.
 | A merge here changes nothing on the live site | Normal. It is not synced yet — run the sync above. |
 | `! [rejected] ... non-fast-forward` pushing to `loren` | Either the one-time merge has not been done, or his repo has commits you have not merged. Never reach for `--force`; `git fetch loren && git merge loren/main` first. |
 | `/admin/login` returns 401, and so does the home page | Not the portal: Netlify's own site protection, under *Project configuration → Access & security → Visitor access*. |
-| `/admin/login` lists missing variables | Set them, and check each scope includes **Functions**. |
+| `/admin/login` lists missing variables | Set them, and check each scope includes **Functions**. Netlify applies variable changes **at deploy time**, so redeploy afterwards or the function keeps the values it started with. |
+| It lists the same variables after you set them | No deploy since. *Deploys → Trigger deploy*. |
+| It names something under *not blocking* | `NODE_ENV` and `APP_URL`. The portal runs without them, but the session cookie is not `Secure` and reset links point nowhere. |
 | `/admin/login` says it cannot reach the database | `DATABASE_URL`. The transaction pooler on port 6543, with the `postgres.<project-ref>` username — the pooler reads the project from it. |
 | A login page appears, but no password works | No account in the database yet. See the README's step 6. |
 | Loren's edits save but the site never updates | `GITHUB_TOKEN` / `GITHUB_REPO` missing, or `GITHUB_REPO` pointing at the source repo. |

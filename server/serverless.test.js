@@ -16,20 +16,22 @@
  */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { execFileSync } = require('node:child_process');
+const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 
 const PROBE = path.join(__dirname, 'serverless.probe.js');
 
 /** Run the function in a fresh process with exactly this environment. */
 function invoke(env, requests) {
-  const out = execFileSync(process.execPath, [PROBE, JSON.stringify(requests)], {
+  const r = spawnSync(process.execPath, [PROBE, JSON.stringify(requests)], {
     cwd: path.join(__dirname, '..'),
     env: { PATH: process.env.PATH, HOME: process.env.HOME, ...env },
     encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'ignore'],
   });
-  return JSON.parse(out);
+  if (r.status !== 0) throw new Error(`probe exited ${r.status}:\n${r.stderr}`);
+  const out = JSON.parse(r.stdout);
+  out.stderr = r.stderr;          // the function's own log, for the warnings
+  return out;
 }
 
 /* A full, working configuration. Postgres is the only part that has to be
@@ -48,6 +50,11 @@ const CONFIGURED = process.env.DATABASE_URL ? {
 /* Needs a Postgres to talk to. `npm test` has none by design — it must run on
    a clone with nothing installed — so these run under `npm run test:pg`. */
 const needsDb = CONFIGURED ? {} : { skip: 'set DATABASE_URL (npm run test:pg)' };
+
+/** The same, with the two recommended values the portal runs without. */
+const COMPLETE = CONFIGURED
+  ? { ...CONFIGURED, NODE_ENV: 'production', APP_URL: 'https://example.netlify.app' }
+  : null;
 
 /* ---------------- the misconfigured case ---------------- */
 test('an unconfigured deploy says which variables are missing', () => {
@@ -89,6 +96,37 @@ test('a database that cannot be reached is reported as that, not as a crash', ()
   assert.match(res.body, /cannot reach its database/);
   assert.match(res.body, /ECONNREFUSED/, 'the underlying error is quoted, so it can be acted on');
   assert.match(res.body, /6543/, 'and the pooler port is the usual cause');
+});
+
+/* ---------------- recommendations, which must never block ---------------- */
+test('the unconfigured page also names what is worth setting but not required', () => {
+  const [res] = invoke({}, [{ path: '/admin/login' }]);
+
+  assert.match(res.body, /Not blocking, but worth setting/);
+  assert.match(res.body, /NODE_ENV/);
+  assert.match(res.body, /Secure/, 'it should say what goes wrong, not just the name');
+  assert.match(res.body, /APP_URL/);
+  // and they must not be mixed in with the things that actually stop it
+  const blocking = res.body.split('Not blocking')[0];
+  assert.ok(!/NODE_ENV|APP_URL/.test(blocking), 'a recommendation is not listed as a blocker');
+});
+
+test('a recommendation is logged, since the page is never seen once it works', needsDb, () => {
+  const out = invoke(CONFIGURED, [{ path: '/admin/login' }]);   // no NODE_ENV, no APP_URL
+  assert.match(out.stderr, /configuration worth fixing/);
+  assert.match(out.stderr, /NODE_ENV/);
+});
+
+test('a missing recommendation never stops the portal serving', needsDb, () => {
+  const [res] = invoke(CONFIGURED, [{ path: '/admin/login' }]);
+  assert.equal(res.statusCode, 200, 'a warning that takes the site down is a bug, not a warning');
+  assert.match(res.body, /name="_csrf"/);
+});
+
+test('with everything set, nothing is warned about', needsDb, () => {
+  const out = invoke(COMPLETE, [{ path: '/admin/login' }]);
+  assert.equal(out[0].statusCode, 200);
+  assert.ok(!/configuration worth fixing/.test(out.stderr), 'no warning when there is nothing to warn about');
 });
 
 /* ---------------- the working case ---------------- */
