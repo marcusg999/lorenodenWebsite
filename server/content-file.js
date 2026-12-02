@@ -1,4 +1,5 @@
 'use strict';
+const { inRoot } = require('./root');
 /* The portable form of the site's content: one JSON file holding every field
    and list. It is what the static build reads, so a GitHub Pages build needs
    no database at all — and it is the handover format for a later move to
@@ -7,7 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const { ALL_FIELDS } = require('./schema');
 
-const FILE = path.join(__dirname, '..', 'data', 'content.json');
+const FILE = inRoot('data', 'content.json');
 const TABLES = ['nav', 'releases', 'tracks', 'shows', 'credits', 'press', 'shots', 'links'];
 
 /** Read the committed content file. Throws a useful message if it is missing. */

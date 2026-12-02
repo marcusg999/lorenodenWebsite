@@ -1,4 +1,5 @@
 'use strict';
+const { inRoot } = require('./root');
 const path = require('path');
 const crypto = require('crypto');
 const multer = require('multer');
@@ -76,6 +77,6 @@ function deleteMedia(name) {
 
 /** Where local uploads live. Only meaningful with STORAGE=local. */
 const UPLOAD_DIR = process.env.UPLOAD_DIR ||
-  path.join(__dirname, '..', 'public', 'assets', 'uploads');
+  inRoot('public', 'assets', 'uploads');
 
 module.exports = { upload, processImage, listMedia, deleteMedia, UPLOAD_DIR, WEB_PREFIX, MAX_BYTES };

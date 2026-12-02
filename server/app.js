@@ -1,4 +1,5 @@
 'use strict';
+const { inRoot } = require('./root');
 const path = require('path');
 const express = require('express');
 const helmet = require('helmet');
@@ -19,7 +20,7 @@ const { env, envWord } = require('./env');
 const PROD = envWord('NODE_ENV') === 'production';
 
 app.set('view engine', 'ejs');
-app.set('views', path.join(__dirname, '..', 'views'));
+app.set('views', inRoot('views'));
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 
@@ -55,7 +56,7 @@ app.use(auth.sessionMiddleware());
 /* =======================================================================
    PUBLIC SITE
    ======================================================================= */
-app.use('/assets', express.static(path.join(__dirname, '..', 'public', 'assets'), {
+app.use('/assets', express.static(inRoot('public', 'assets'), {
   maxAge: PROD ? '30d' : 0, immutable: PROD,
 }));
 if (envWord('STORAGE', 'local') === 'local') {
@@ -63,8 +64,8 @@ if (envWord('STORAGE', 'local') === 'local') {
     maxAge: PROD ? '30d' : 0, index: false, dotfiles: 'deny',
   }));
 }
-app.use('/css', express.static(path.join(__dirname, '..', 'public', 'css'), { maxAge: PROD ? '1d' : 0 }));
-app.use('/js', express.static(path.join(__dirname, '..', 'public', 'js'), { maxAge: PROD ? '1d' : 0 }));
+app.use('/css', express.static(inRoot('public', 'css'), { maxAge: PROD ? '1d' : 0 }));
+app.use('/js', express.static(inRoot('public', 'js'), { maxAge: PROD ? '1d' : 0 }));
 
 /* The listening room's catalog, generated from the database so the admin's
    edits appear without a rebuild. listening.js consumes it unchanged. */

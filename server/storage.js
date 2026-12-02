@@ -1,4 +1,5 @@
 'use strict';
+const { projectRoot } = require('./root');
 const { env, envWord } = require('./env');
 /* Where uploaded images are kept.
  *
@@ -20,7 +21,7 @@ const { env, envWord } = require('./env');
 const fs = require('fs');
 const path = require('path');
 
-const ROOT = path.join(__dirname, '..');
+const ROOT = projectRoot();
 const WEB_PREFIX = 'assets/uploads';
 const EXTS = [['webp', 'image/webp'], ['jpg', 'image/jpeg']];
 
