@@ -31,9 +31,46 @@ test('a certificate pasted with real newlines is accepted', () => {
 });
 
 test('a certificate whose newlines were escaped is accepted', () => {
-  // Hosting dashboards flatten multi-line values; Node's TLS layer then
-  // rejects the PEM with a parse error that names nothing useful.
   assert.doesNotThrow(() => tlsFor(PEM.replace(/\n/g, '\\n')));
+});
+
+test('a certificate whose newlines became spaces is accepted', () => {
+  // This is what Netlify's variable editor does, and it is invisible in the
+  // dashboard: the spaces land on the base64 line boundaries.
+  assert.doesNotThrow(() => tlsFor(PEM.replace(/\n/g, ' ')));
+});
+
+test('a certificate wrapped in quotes and flattened is still accepted', () => {
+  assert.doesNotThrow(() => tlsFor('"' + PEM.replace(/\n/g, ' ') + '"'));
+});
+
+test('what comes out is a certificate Node can actually parse', () => {
+  // String-shaped is not enough; the rebuilt PEM has to survive X.509 parsing.
+  const crypto = require('crypto');
+  const { execFileSync } = require('child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lo-x509-'));
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048',
+    '-keyout', path.join(dir, 'k.pem'), '-out', path.join(dir, 'c.pem'),
+    '-days', '1', '-nodes', '-subj', '/CN=Rebuilt Cert Test'], { stdio: 'ignore' });
+  const real = fs.readFileSync(path.join(dir, 'c.pem'), 'utf8');
+
+  const src = fs.readFileSync(path.join(__dirname, 'data', 'postgres.js'), 'utf8');
+  const normalise = new Function('raw',
+    src.match(/function normalisePem\(raw\) \{[\s\S]*?\n\}/)[0] + '; return normalisePem(raw);');
+
+  for (const mangled of [real.replace(/\n/g, ' '), real.replace(/\n/g, '\\n'), '"' + real + '"']) {
+    const cert = new crypto.X509Certificate(normalise(mangled));
+    assert.equal(cert.subject, 'CN=Rebuilt Cert Test');
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a chain of several certificates keeps all of them', () => {
+  const two = PEM + PEM.replace(/\n/g, ' ');
+  const src = fs.readFileSync(path.join(__dirname, 'data', 'postgres.js'), 'utf8');
+  const normalise = new Function('raw',
+    src.match(/function normalisePem\(raw\) \{[\s\S]*?\n\}/)[0] + '; return normalisePem(raw);');
+  assert.equal((normalise(two).match(/BEGIN CERTIFICATE/g) || []).length, 2);
 });
 
 test('a path to a certificate file is accepted', () => {
@@ -43,13 +80,18 @@ test('a path to a certificate file is accepted', () => {
   fs.rmSync(path.dirname(f), { recursive: true, force: true });
 });
 
-test('a value that is neither says so, rather than ENOENT', () => {
+test('a value that is neither a PEM nor a file says so, rather than ENOENT', () => {
   assert.throws(() => tlsFor('supabase'), /neither a certificate nor a readable file/);
 });
 
-test('something that looks like a PEM but is truncated is refused', () => {
+test('a truncated paste — no END line — is refused', () => {
   assert.throws(() => tlsFor('-----BEGIN CERTIFICATE-----\nMIIBtruncated'),
-    /does not look like a certificate/);
+    /no certificate in it/);
+});
+
+test('a body that is not base64 is refused rather than handed to TLS', () => {
+  assert.throws(() => tlsFor('-----BEGIN CERTIFICATE-----\nnot base64 !!!\n-----END CERTIFICATE-----'),
+    /not base64/);
 });
 
 test('a local database needs no TLS at all', () => {
