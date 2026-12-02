@@ -29,9 +29,22 @@ function tlsFor(url) {
                  'Set PGSSL_CA to the database CA instead.');
     return { rejectUnauthorized: false };
   }
-  const ca = process.env.PGSSL_CA;
+  const ca = env('PGSSL_CA');
   if (ca) {
-    return { rejectUnauthorized: true, ca: ca.includes('BEGIN CERTIFICATE') ? ca : fs.readFileSync(ca, 'utf8') };
+    if (!ca.includes('BEGIN CERTIFICATE')) {
+      try { return { rejectUnauthorized: true, ca: fs.readFileSync(ca, 'utf8') }; }
+      catch { throw new Error(`PGSSL_CA is neither a certificate nor a readable file (${ca}). ` +
+                              'Paste the whole certificate, including its BEGIN and END lines.'); }
+    }
+    /* A PEM pasted into a hosting dashboard often arrives with its newlines
+       escaped, which Node's TLS layer rejects with a parse error that says
+       nothing about the cause. Put them back. */
+    const pem = /\\n/.test(ca) && !ca.includes('\n') ? ca.replace(/\\n/g, '\n') : ca;
+    if (!/^-----BEGIN CERTIFICATE-----[\s\S]*-----END CERTIFICATE-----\s*$/.test(pem.trim())) {
+      throw new Error('PGSSL_CA does not look like a certificate. It should start with ' +
+                      '-----BEGIN CERTIFICATE----- and end with -----END CERTIFICATE-----.');
+    }
+    return { rejectUnauthorized: true, ca: pem };
   }
   return { rejectUnauthorized: true };
 }
