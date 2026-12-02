@@ -98,6 +98,38 @@ test('a database that cannot be reached is reported as that, not as a crash', ()
   assert.match(res.body, /6543/, 'and the pooler port is the usual cause');
 });
 
+/* ---------------- stray whitespace and quotes ---------------- */
+const ALMOST = {
+  DB_DRIVER: 'postgres', DATABASE_URL: 'postgresql://postgres.ref:pw@host:6543/postgres',
+  STORAGE: 'supabase', SUPABASE_URL: 'https://a.supabase.co',
+  SUPABASE_SERVICE_KEY: 'k', SESSION_SECRET: '0'.repeat(64),
+};
+
+test('a value with a trailing space is accepted, not reported as wrong', () => {
+  // A space pasted into a hosting dashboard is invisible there, and every
+  // comparison in the app would fail on it.
+  const [res] = invoke({ ...ALMOST, STORAGE: 'supabase ', DB_DRIVER: ' postgres\n' },
+    [{ path: '/admin/login' }]);
+
+  assert.ok(!/STORAGE/.test(res.body), 'a trailing space must not make STORAGE look unset');
+  assert.ok(!/DB_DRIVER/.test(res.body), 'nor a leading space and a newline on DB_DRIVER');
+  // It gets past configuration and fails on the unreachable host instead.
+  assert.match(res.body, /cannot reach its database/);
+});
+
+test('a value wrapped in quotes is refused, and the line says why', () => {
+  const [res] = invoke({ ...ALMOST, STORAGE: '"supabase"' }, [{ path: '/admin/login' }]);
+
+  assert.match(res.body, /STORAGE/);
+  assert.match(res.body, /wrapped in quotes/,
+    'quotes are never stripped silently, so the cause has to be named');
+});
+
+test('a whitespace-only value counts as unset', () => {
+  const [res] = invoke({ ...ALMOST, SESSION_SECRET: '   ' }, [{ path: '/admin/login' }]);
+  assert.match(res.body, /SESSION_SECRET/, 'spaces are not a secret');
+});
+
 /* ---------------- recommendations, which must never block ---------------- */
 test('the unconfigured page also names what is worth setting but not required', () => {
   const [res] = invoke({}, [{ path: '/admin/login' }]);

@@ -151,7 +151,8 @@ Netlify never looks, and the live site would never change.
 | `/admin/login` lists missing variables | Set them, and check each scope includes **Functions**. Netlify applies variable changes **at deploy time**, so redeploy afterwards or the function keeps the values it started with. |
 | It lists the same variables after you set them | No deploy since. *Deploys → Trigger deploy*. |
 | It names something under *not blocking* | `NODE_ENV` and `APP_URL`. The portal runs without them, but the session cookie is not `Secure` and reset links point nowhere. |
-| `/admin/login` says it cannot reach the database | `DATABASE_URL`. The transaction pooler on port 6543, with the `postgres.<project-ref>` username — the pooler reads the project from it. |
+| `/admin/login` says it cannot reach the database, `ENOTFOUND db.<ref>.supabase.co` | That is the **direct** connection host, and newer Supabase projects do not have one. Take the string from the **Transaction pooler** tab: host `aws-N-<region>.pooler.supabase.com`, port **6543**, username `postgres.<project-ref>`. |
+| It cannot reach the database some other way | Check the password in the string, and that the project is not paused. `no tenant identifier` means the username lost its `.<project-ref>` suffix. |
 | A login page appears, but no password works | No account in the database yet. See the README's step 6. |
 | Loren's edits save but the site never updates | `GITHUB_TOKEN` / `GITHUB_REPO` missing, or `GITHUB_REPO` pointing at the source repo. |
 | The portal worked, then stopped for no reason | A free Supabase project pauses after about a week without activity, and only the portal touches it. Restore it in the Supabase dashboard. The public pages are unaffected. |

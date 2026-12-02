@@ -12,6 +12,7 @@
  * The public pages are not served from here; Netlify serves those from dist/.
  */
 const serverless = require('serverless-http');
+const { env, envWord, hasStrayWhitespace, looksQuoted } = require('../../server/env');
 
 /* ---------------------------------------------------------------------
    Configuration, checked before the app is loaded.
@@ -50,9 +51,20 @@ const RECOMMENDED = [
     'value sends the owner somewhere that does not exist.'],
 ];
 
+/* Values are read trimmed, as the app reads them, so the check and the code
+   agree. Quotes are not stripped — that would silently change a value — so
+   when they are what is wrong, the line says so. */
+const valueOf = name => env(name);
+const envView = new Proxy({}, { get: (_, k) => env(String(k)) });
+
 const check = list => list
-  .filter(([name, ok]) => !ok(process.env[name], process.env))
-  .map(([name, , help]) => `  ${name}  —  ${help}`);
+  .filter(([name, ok]) => !ok(valueOf(name), envView))
+  .map(([name, , help]) => {
+    const extra = looksQuoted(name) ? '  (its value is wrapped in quotes — remove them)'
+      : hasStrayWhitespace(name) ? '  (its value has stray whitespace)'
+      : '';
+    return `  ${name}  —  ${help}${extra}`;
+  });
 
 const problems = check(REQUIRED);
 const warnings = check(RECOMMENDED);

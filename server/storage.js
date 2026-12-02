@@ -1,4 +1,5 @@
 'use strict';
+const { env, envWord } = require('./env');
 /* Where uploaded images are kept.
  *
  *   STORAGE=local     (default)  public/assets/uploads on this machine
@@ -65,9 +66,9 @@ function localStore() {
 /* Spoken to over its REST API with plain fetch. The JS SDK would pull in an
    auth library this app has no use for, and size matters in a function. */
 function supabaseStore() {
-  const base = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
-  const key = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const bucket = process.env.SUPABASE_BUCKET || 'uploads';
+  const base = (env('SUPABASE_URL') || '').replace(/\/$/, '');
+  const key = env('SUPABASE_SERVICE_KEY') || env('SUPABASE_SERVICE_ROLE_KEY');
+  const bucket = env('SUPABASE_BUCKET', 'uploads');
   if (!base || !key) {
     throw new Error('STORAGE=supabase needs SUPABASE_URL and SUPABASE_SERVICE_KEY.');
   }
@@ -141,7 +142,7 @@ let store = null;
 /** The configured store, made once. */
 function storage() {
   if (!store) {
-    const name = (process.env.STORAGE || 'local').toLowerCase();
+    const name = envWord('STORAGE', 'local');
     if (name === 'supabase') store = supabaseStore();
     else if (name === 'local') store = localStore();
     else throw new Error(`Unknown STORAGE "${name}". Use local or supabase.`);

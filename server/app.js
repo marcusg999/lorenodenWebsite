@@ -15,7 +15,8 @@ const db = require('./db');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const PROD = process.env.NODE_ENV === 'production';
+const { env, envWord } = require('./env');
+const PROD = envWord('NODE_ENV') === 'production';
 
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, '..', 'views'));
@@ -57,7 +58,7 @@ app.use(auth.sessionMiddleware());
 app.use('/assets', express.static(path.join(__dirname, '..', 'public', 'assets'), {
   maxAge: PROD ? '30d' : 0, immutable: PROD,
 }));
-if ((process.env.STORAGE || 'local').toLowerCase() === 'local') {
+if (envWord('STORAGE', 'local') === 'local') {
   app.use('/assets/uploads', express.static(media.UPLOAD_DIR, {
     maxAge: PROD ? '30d' : 0, index: false, dotfiles: 'deny',
   }));
@@ -328,7 +329,7 @@ if (require.main === module) {
   ready
     .then(() => app.listen(PORT, () =>
       console.log(`\n  Loren Oden — http://localhost:${PORT}\n  Admin      — http://localhost:${PORT}/admin\n` +
-                  `  Database   — ${(process.env.DB_DRIVER || 'sqlite')}   Images — ${(process.env.STORAGE || 'local')}\n`)))
+                  `  Database   — ${envWord('DB_DRIVER', 'sqlite')}   Images — ${envWord('STORAGE', 'local')}\n`)))
     .catch(e => { console.error('✗ Could not start:', e.message); process.exit(1); });
 }
 

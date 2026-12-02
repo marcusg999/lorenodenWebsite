@@ -1,4 +1,5 @@
 'use strict';
+const { env } = require('../env');
 /* Postgres backend — Supabase, or any Postgres.
  *
  *   DATABASE_URL  postgresql://postgres.<ref>:<pw>@<host>:6543/postgres
@@ -70,7 +71,7 @@ CREATE INDEX IF NOT EXISTS idx_reset_user ON reset_tokens(user_id);
 `;
 
 function create() {
-  const url = process.env.DATABASE_URL;
+  const url = env('DATABASE_URL');
   if (!url) throw new Error('DATABASE_URL is required when DB_DRIVER=postgres.');
 
   /* PGSCHEMA puts every table in a named schema instead of public. It is how

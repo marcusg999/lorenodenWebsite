@@ -1,4 +1,5 @@
 'use strict';
+const { env, envWord } = require('./env');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const session = require('express-session');
@@ -182,8 +183,8 @@ async function verify(email, password) {
    middleware
    --------------------------------------------------------------------- */
 function sessionMiddleware() {
-  const secret = process.env.SESSION_SECRET;
-  if (!secret && process.env.NODE_ENV === 'production') {
+  const secret = env('SESSION_SECRET');
+  if (!secret && envWord('NODE_ENV') === 'production') {
     throw new Error('SESSION_SECRET must be set in production. Generate one with: openssl rand -hex 32');
   }
   return session({
@@ -196,7 +197,7 @@ function sessionMiddleware() {
     cookie: {
       httpOnly: true,
       sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
+      secure: envWord('NODE_ENV') === 'production',
       maxAge: 1000 * 60 * 60 * 12,          // 12 hours
     },
   });

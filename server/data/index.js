@@ -1,4 +1,5 @@
 'use strict';
+const { envWord } = require('../env');
 /* The data layer. Picks a backend and exposes one async API above it.
  *
  *   DB_DRIVER=sqlite    (default)  local development, zero setup
@@ -17,7 +18,7 @@ let driver = null;
 let ready = null;
 
 function pick() {
-  const name = (process.env.DB_DRIVER || 'sqlite').toLowerCase();
+  const name = envWord('DB_DRIVER', 'sqlite');
   if (name === 'postgres' || name === 'pg') return require('./postgres').create();
   if (name === 'sqlite') return require('./sqlite').create();
   throw new Error(`Unknown DB_DRIVER "${name}". Use sqlite or postgres.`);

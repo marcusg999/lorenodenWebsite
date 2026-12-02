@@ -1,4 +1,5 @@
 'use strict';
+const { env, envWord } = require('./env');
 /* Outbound mail over SMTP, so any provider works — Resend, Postmark, SES,
    Mailgun, Fastmail, Gmail — by setting env vars rather than changing code.
 
@@ -27,7 +28,7 @@ function isConfigured() {
   return Boolean(c.host && c.user && c.pass && c.from);
 }
 
-const PROD = () => process.env.NODE_ENV === 'production';
+const PROD = () => envWord('NODE_ENV') === 'production';
 /** Only ever true outside production — a live site always requires TLS. */
 function insecureAllowed() {
   const asked = process.env.SMTP_ALLOW_INSECURE === 'true';
@@ -66,9 +67,9 @@ function transport() {
  * it could otherwise have a reset link point at their own server.
  */
 function appUrl(req) {
-  const configured = (process.env.APP_URL || '').replace(/\/$/, '');
+  const configured = (env('APP_URL') || '').replace(/\/$/, '');
   if (configured) return configured;
-  if (process.env.NODE_ENV === 'production') {
+  if (envWord('NODE_ENV') === 'production') {
     throw new Error('APP_URL must be set in production so reset links cannot be spoofed via the Host header.');
   }
   return `${req.protocol}://${req.get('host')}`;
@@ -118,7 +119,7 @@ If this wasn't you, nothing has changed and you can ignore this message.`;
 async function sendResetEmail(to, url, minutes) {
   const body = resetEmail(url, minutes);
   if (!isConfigured()) {
-    if (process.env.NODE_ENV === 'production') {
+    if (envWord('NODE_ENV') === 'production') {
       throw new Error('SMTP is not configured, so the reset email cannot be sent. Set SMTP_HOST, SMTP_USER, SMTP_PASS and MAIL_FROM.');
     }
     console.warn(`\n[mailer] SMTP not configured — reset link for ${to}:\n  ${url}\n`);
