@@ -19,6 +19,12 @@ const PORT = process.env.PORT || 3000;
 const { env, envWord } = require('./env');
 const PROD = envWord('NODE_ENV') === 'production';
 
+/* Register the engine rather than naming it. Express otherwise resolves it
+   with `require(mod).__express` at first render — a dynamic require that
+   esbuild cannot see, so ejs is left out of the Netlify bundle and every
+   template render fails with a 500 while the static files beside them are
+   served perfectly. Requiring it here puts it in the bundle. */
+app.engine('ejs', require('ejs').__express);
 app.set('view engine', 'ejs');
 app.set('views', inRoot('views'));
 app.set('trust proxy', 1);

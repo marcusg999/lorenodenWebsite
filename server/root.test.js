@@ -75,3 +75,28 @@ test('with nothing to find, it falls back rather than throwing', () => {
   assert.ok(r.root.length > 0);
   assert.equal(r.css, false);
 });
+
+/* The view engine.
+ *
+ * Express resolves a named engine with require(mod).__express at first
+ * render. esbuild cannot see that, so on Netlify ejs was missing from the
+ * bundle and every template render returned 500 — while the static files
+ * beside them were served normally, which is a misleading pair of symptoms.
+ */
+test('the view engine is registered, not left to a dynamic require', () => {
+  const app = require('./app');
+  assert.ok(app.engines && app.engines['.ejs'],
+    'ejs must be registered explicitly, so the bundler sees the dependency');
+  assert.equal(typeof app.engines['.ejs'], 'function');
+});
+
+test('a template actually renders through it', async () => {
+  const ejs = require('ejs');
+  const { inRoot } = require('./root');
+  const html = await new Promise((res, rej) =>
+    require('./app').engines['.ejs'](inRoot('views', 'error.ejs'),
+      { code: 418, message: 'teapot', cache: false }, (e, out) => e ? rej(e) : res(out)));
+  assert.match(html, /418/);
+  assert.match(html, /teapot/);
+  void ejs;
+});

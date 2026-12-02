@@ -23,7 +23,11 @@
   # Native modules: shipped from node_modules rather than bundled. sharp does
   # the image re-encoding; better-sqlite3 is never loaded when DB_DRIVER is
   # postgres, but it is reachable from the driver selector.
-  external_node_modules = ["sharp", "better-sqlite3"]
+  # ejs is also required dynamically by Express's view loader; app.js
+  # registers it explicitly so esbuild bundles it, and this is the belt to
+  # that braces — a view engine missing at runtime costs a whole deploy
+  # cycle to discover.
+  external_node_modules = ["sharp", "better-sqlite3", "ejs"]
   included_files = ["views/**", "public/css/**", "public/js/**"]
 
 # The built pages link to gallery.html; this makes a typed /gallery work too.
