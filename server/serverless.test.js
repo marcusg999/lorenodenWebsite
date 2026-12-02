@@ -201,6 +201,34 @@ test('a session survives into a separate invocation', needsDb, () => {
   assert.equal(b, a, 'the CSRF token comes back from the stored session, not from memory');
 });
 
+/* ---------------- the request body ---------------- */
+/* serverless-http builds its request with complete: true, and body-parser 2
+   (Express 5) skips a request that reports finished — so every parser is
+   bypassed and req.body stays the raw Buffer. GETs are unaffected, which is
+   what makes it hard to see: only form POSTs fail, on CSRF, because
+   req.body._csrf is a property of a Buffer. */
+test('a form POST is parsed, so CSRF can be checked', needsDb, () => {
+  const [page, post] = invoke(COMPLETE, [
+    { path: '/admin/login' },
+    { path: '/admin/login', method: 'POST', useCookie: true, csrfFromPrevious: true,
+      headers: { 'content-type': 'application/x-www-form-urlencoded' } },
+  ]);
+  assert.match(page.body, /name="_csrf"/);
+  assert.notEqual(post.statusCode, 403,
+    'a 403 here means the body never reached Express and the CSRF field was lost');
+  assert.equal(post.statusCode, 401, 'the token is accepted; the wrong password is refused');
+  assert.match(post.body, /did not match/);
+});
+
+test('a base64-encoded body is parsed too', needsDb, () => {
+  const [, post] = invoke(COMPLETE, [
+    { path: '/admin/login' },
+    { path: '/admin/login', method: 'POST', useCookie: true, csrfFromPrevious: true, base64: true,
+      headers: { 'content-type': 'application/x-www-form-urlencoded' } },
+  ]);
+  assert.equal(post.statusCode, 401);
+});
+
 test('the portal’s own stylesheet is served by the function', needsDb, () => {
   const [res] = invoke(CONFIGURED, [{ path: '/css/admin.css' }]);
   assert.equal(res.statusCode, 200);

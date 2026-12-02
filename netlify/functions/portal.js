@@ -109,6 +109,31 @@ const text = (statusCode, body) => ({
   body,
 });
 
+/* Parse the body here, because nothing else will.
+ *
+ * serverless-http builds its request with `complete: true`, and
+ * body-parser 2.x — the one Express 5 carries — begins with
+ * `if (onFinished.isFinished(req)) return next()`. Every parser is
+ * therefore skipped, and req.body is left as the raw Buffer that
+ * serverless-http assigned. Express 4's body-parser tested a different
+ * flag, which is why this pairing used to work.
+ *
+ * The symptom is narrow and misleading: GETs are perfect, sessions persist,
+ * and every form POST fails its CSRF check because req.body._csrf is a
+ * property of a Buffer. Multipart is left alone — multer reads the stream
+ * itself. */
+function parseBody(req) {
+  if (!Buffer.isBuffer(req.body)) return;
+  const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  const text = req.body.toString('utf8');
+  if (type === 'application/x-www-form-urlencoded') {
+    req.body = Object.fromEntries(new URLSearchParams(text));
+  } else if (type === 'application/json') {
+    try { req.body = text ? JSON.parse(text) : {}; }
+    catch { req.body = {}; }                    // the route rejects it as a bad value
+  }
+}
+
 let app = null;
 let handler = null;
 let bootError = null;
@@ -119,6 +144,7 @@ if (!problems.length) {
     request(req) {
       req.url = strip(req.url);
       if (req.originalUrl) req.originalUrl = strip(req.originalUrl);
+      parseBody(req);
     },
   });
   // The schema is created once per instance. Hold the failure rather than

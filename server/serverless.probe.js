@@ -10,7 +10,15 @@ const requests = JSON.parse(process.argv[2] || '[]');
 (async () => {
   const out = [];
   let cookie = null;
+  let csrf = null;
   for (const r of requests) {
+    // Build a real form body from the token the previous page carried.
+    let body = r.body || null;
+    if (r.csrfFromPrevious) {
+      body = `_csrf=${encodeURIComponent(csrf || '')}` +
+             '&username=nobody%40example.com&password=definitely-the-wrong-one';
+      if (r.base64) body = Buffer.from(body).toString('base64');
+    }
     const res = await fn.handler({
       path: r.path,
       httpMethod: r.method || 'GET',
@@ -21,8 +29,8 @@ const requests = JSON.parse(process.argv[2] || '[]');
         ...(r.headers || {}),
       },
       queryStringParameters: null,
-      body: r.body || null,
-      isBase64Encoded: false,
+      body,
+      isBase64Encoded: Boolean(r.csrfFromPrevious && r.base64),
     }, { callbackWaitsForEmptyEventLoop: true });
 
     // Carry the session on, so a later request can be a separate invocation
@@ -30,6 +38,8 @@ const requests = JSON.parse(process.argv[2] || '[]');
     const set = (res.multiValueHeaders && res.multiValueHeaders['set-cookie']) ||
                 [res.headers && res.headers['set-cookie']].filter(Boolean).flat();
     if (set.length) cookie = String(set[0]).split(';')[0];
+    const m = String(res.body || '').match(/name="_csrf" value="([^"]+)"/);
+    if (m) csrf = m[1];
 
     out.push({
       statusCode: res.statusCode,
